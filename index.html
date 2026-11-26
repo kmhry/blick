@@ -1,0 +1,486 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0d0e0f">
+<title>Blick</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%230d0e0f'/%3E%3Ccircle cx='16' cy='16' r='6' fill='%23c8f560'/%3E%3C/svg%3E">
+<style>
+  :root {
+    --bg: #0d0e0f;
+    --panel: #16181a;
+    --line: #2a2d30;
+    --text: #f1f2ee;
+    --dim: #8d928c;
+    --accent: #c8f560;
+    --accent-ink: #141a04;
+    --warn: #ff8f6b;
+    --mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+  }
+  * { box-sizing: border-box; }
+  html, body { height: 100%; margin: 0; }
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font: 16px/1.45 -apple-system, BlinkMacSystemFont, "Segoe UI", Inter, Roboto, sans-serif;
+    -webkit-font-smoothing: antialiased;
+  }
+  button, input { font: inherit; color: inherit; }
+  button { cursor: pointer; }
+  [hidden] { display: none !important; }
+
+  .screen {
+    min-height: 100%;
+    display: grid;
+    place-items: center;
+    padding: 32px 20px;
+  }
+  .card { width: min(420px, 100%); }
+
+  .mark {
+    display: flex; align-items: center; gap: 10px;
+    font-weight: 600; letter-spacing: -0.01em;
+    margin-bottom: 40px;
+  }
+  .mark i {
+    width: 12px; height: 12px; border-radius: 50%;
+    background: var(--accent);
+  }
+
+  h1 {
+    font-size: 30px; line-height: 1.15; letter-spacing: -0.02em;
+    font-weight: 600; margin: 0 0 28px;
+    text-wrap: balance;
+  }
+
+  .primary {
+    width: 100%; height: 56px;
+    border: 0; border-radius: 14px;
+    background: var(--accent); color: var(--accent-ink);
+    font-weight: 600; font-size: 17px;
+    transition: transform .12s ease, filter .12s ease;
+  }
+  .primary:hover { filter: brightness(1.06); }
+  .primary:active { transform: scale(.985); }
+  .primary:disabled { opacity: .45; cursor: default; }
+
+  .ghost {
+    height: 44px; padding: 0 16px;
+    border: 1px solid var(--line); border-radius: 12px;
+    background: transparent;
+    transition: background .12s ease, border-color .12s ease;
+  }
+  .ghost:hover { background: var(--panel); border-color: #3a3e42; }
+
+  .or {
+    display: flex; align-items: center; gap: 14px;
+    color: var(--dim); font-size: 14px;
+    margin: 28px 0 16px;
+  }
+  .or::before, .or::after { content: ""; height: 1px; flex: 1; background: var(--line); }
+
+  .join { display: flex; gap: 10px; }
+  .join input {
+    flex: 1; min-width: 0; height: 56px;
+    padding: 0 18px;
+    background: var(--panel);
+    border: 1px solid var(--line); border-radius: 14px;
+    font-family: var(--mono); font-size: 20px; letter-spacing: .12em;
+    text-transform: uppercase;
+    outline: none;
+  }
+  .join input::placeholder { color: #5b605a; letter-spacing: .04em; font-family: inherit; font-size: 16px; text-transform: none; }
+  .join input:focus { border-color: var(--accent); }
+  .join button { height: 56px; border-radius: 14px; padding: 0 20px; }
+
+  .note { color: var(--dim); font-size: 14px; margin: 18px 0 0; min-height: 1.45em; }
+  .note.warn { color: var(--warn); }
+
+  /* Zeigen */
+  .label { color: var(--dim); font-size: 14px; margin: 0 0 10px; }
+  .code {
+    font-family: var(--mono);
+    font-size: clamp(44px, 14vw, 68px);
+    font-weight: 600; letter-spacing: .04em; line-height: 1;
+    margin: 0 0 28px;
+    user-select: all;
+  }
+  .code span { color: var(--dim); margin: 0 .06em; }
+  .row { display: flex; gap: 10px; flex-wrap: wrap; }
+  .row .ghost { flex: 1; white-space: nowrap; }
+  .live {
+    display: flex; align-items: center; gap: 10px;
+    margin: 28px 0 0; padding: 16px 18px;
+    background: var(--panel); border-radius: 14px;
+    font-size: 15px;
+  }
+  .dot { width: 9px; height: 9px; border-radius: 50%; background: var(--dim); flex: none; }
+  .live.on .dot { background: var(--accent); box-shadow: 0 0 0 5px rgba(200,245,96,.14); }
+  .stop { margin-top: 12px; width: 100%; color: var(--warn); }
+
+  /* Zuschauen */
+  #view { position: fixed; inset: 0; background: #000; overflow: auto; }
+  #view video { display: block; width: 100%; height: 100%; object-fit: contain; background: #000; }
+  #view.native video { width: auto; height: auto; max-width: none; object-fit: none; }
+  .bar {
+    position: fixed; left: 50%; top: 14px; transform: translateX(-50%);
+    display: flex; align-items: center; gap: 6px;
+    max-width: calc(100vw - 24px);
+    padding: 6px 6px 6px 16px;
+    background: rgba(22,24,26,.86);
+    -webkit-backdrop-filter: blur(14px); backdrop-filter: blur(14px);
+    border: 1px solid var(--line); border-radius: 14px;
+    font-size: 13px;
+    transition: opacity .25s ease;
+  }
+  .bar.idle { opacity: 0; pointer-events: none; }
+  .bar .stats { font-family: var(--mono); color: var(--dim); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; margin-right: 8px; }
+  .bar button { height: 34px; padding: 0 12px; border-radius: 9px; border: 0; background: transparent; white-space: nowrap; }
+  .bar button:hover { background: #2a2d30; }
+  .bar button[aria-pressed="true"] { background: var(--accent); color: var(--accent-ink); }
+  .wait {
+    position: fixed; inset: 0; display: grid; place-items: center;
+    color: var(--dim); text-align: center; padding: 24px;
+    pointer-events: none;
+  }
+  .wait .ghost { pointer-events: auto; margin-top: 18px; color: var(--text); }
+
+  @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
+</style>
+</head>
+<body>
+
+<!-- Start -->
+<main class="screen" id="home">
+  <div class="card">
+    <div class="mark"><i></i>Blick</div>
+    <h1>Zeig deinen Bildschirm. Oder schau bei jemandem drauf.</h1>
+    <button class="primary" id="share">Bildschirm zeigen</button>
+    <div class="or">oder zuschauen</div>
+    <form class="join" id="joinForm" autocomplete="off">
+      <input id="codeInput" inputmode="text" autocapitalize="characters" spellcheck="false" maxlength="9" placeholder="Code eingeben" aria-label="Code">
+      <button class="ghost" type="submit">Los</button>
+    </form>
+    <p class="note" id="homeNote" role="status"></p>
+  </div>
+</main>
+
+<!-- Zeigen -->
+<main class="screen" id="host" hidden>
+  <div class="card">
+    <div class="mark"><i></i>Blick</div>
+    <p class="label">Dein Code</p>
+    <p class="code" id="code">······</p>
+    <div class="row">
+      <button class="ghost" id="copyCode">Code kopieren</button>
+      <button class="ghost" id="copyLink">Link kopieren</button>
+    </div>
+    <div class="live" id="live"><span class="dot"></span><span id="liveText">Verbinde …</span></div>
+    <button class="ghost stop" id="stop">Übertragung beenden</button>
+    <p class="note">Wer den Code hat, sieht deinen Bildschirm. Steuern kann niemand.</p>
+  </div>
+</main>
+
+<!-- Zuschauen -->
+<div id="view" hidden>
+  <video id="video" autoplay playsinline muted></video>
+  <div class="wait" id="wait"><div><div id="waitText">Verbinde …</div><button class="ghost" id="back" hidden>Zurück</button></div></div>
+  <div class="bar" id="bar">
+    <span class="stats" id="stats">–</span>
+    <button id="native" aria-pressed="false" title="Jeder Bildpunkt 1:1, ohne Skalierung">1:1</button>
+    <button id="full">Vollbild</button>
+    <button id="leave">Verlassen</button>
+  </div>
+</div>
+
+<script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
+<script>
+(() => {
+  const $ = id => document.getElementById(id);
+  const ABC = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';      // ohne 0/O, 1/I/L
+  const PREFIX = 'blick-v1-';
+  const MAX_BITRATE = 40_000_000;                      // 40 Mbit/s Obergrenze
+  const params = new URLSearchParams(location.search);
+  const TEST = params.has('test');                     // Testbild statt Bildschirm
+
+  const makeCode = () => [...crypto.getRandomValues(new Uint32Array(6))].map(n => ABC[n % ABC.length]).join('');
+  const clean = s => s.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 6);
+  const pretty = c => c.slice(0, 3) + '-' + c.slice(3);
+  const show = id => ['home', 'host', 'view'].forEach(s => $(s).hidden = s !== id);
+  const note = (text, warn) => { $('homeNote').textContent = text || ''; $('homeNote').classList.toggle('warn', !!warn); };
+
+  let peer = null, stream = null;
+
+  /* ---------- Bildqualität ---------- */
+
+  // AV1 zuerst (kodiert Text und Flächen am saubersten), dann VP9, dann der Rest.
+  function preferCodecs(sdp) {
+    const lines = sdp.split('\r\n');
+    const mi = lines.findIndex(l => l.startsWith('m=video'));
+    if (mi < 0) return sdp;
+    const names = {};
+    for (const l of lines) {
+      const m = l.match(/^a=rtpmap:(\d+) ([\w-]+)\//);
+      if (m) names[m[1]] = m[2].toUpperCase();
+    }
+    const rank = pt => names[pt] === 'AV1' ? 0 : names[pt] === 'VP9' ? 1 : 2;
+    const parts = lines[mi].split(' ');
+    const pts = parts.slice(3).map((pt, i) => ({ pt, i })).sort((a, b) => rank(a.pt) - rank(b.pt) || a.i - b.i).map(o => o.pt);
+    lines[mi] = parts.slice(0, 3).concat(pts).join(' ');
+    return lines.join('\r\n');
+  }
+
+  // Schärfe geht vor Bildrate: Auflösung nie herunterrechnen, Bitrate weit öffnen.
+  function tune(pc) {
+    const apply = async () => {
+      for (const s of pc.getSenders()) {
+        if (!s.track || s.track.kind !== 'video') continue;
+        const p = s.getParameters();
+        if (!p.encodings || !p.encodings.length) continue;
+        p.encodings[0].maxBitrate = MAX_BITRATE;
+        p.encodings[0].scaleResolutionDownBy = 1;
+        p.degradationPreference = 'maintain-resolution';
+        try { await s.setParameters(p); } catch (e) { console.warn('setParameters', e); }
+      }
+    };
+    apply();
+    pc.addEventListener('connectionstatechange', () => { if (pc.connectionState === 'connected') apply(); });
+  }
+
+  function testStream() {
+    const c = document.createElement('canvas'); c.width = 1920; c.height = 1080;
+    const g = c.getContext('2d'); let n = 0;
+    const draw = () => {
+      g.fillStyle = '#101214'; g.fillRect(0, 0, c.width, c.height);
+      g.fillStyle = '#c8f560'; g.font = '600 120px ui-monospace, Menlo, monospace';
+      g.fillText('Testbild ' + (n++), 120, 300);
+      g.fillStyle = '#f1f2ee'; g.font = '28px ui-monospace, Menlo, monospace';
+      for (let i = 0; i < 16; i++) g.fillText('Zeile ' + i + '  The quick brown fox 0123456789 äöüß {}[]()', 120, 420 + i * 38);
+    };
+    draw(); const t = setInterval(draw, 100);
+    const s = c.captureStream(30);
+    s.getVideoTracks()[0].addEventListener('ended', () => clearInterval(t));
+    return s;
+  }
+
+  /* ---------- Zeigen ---------- */
+
+  const viewers = new Map();
+
+  function updateLive() {
+    const n = viewers.size;
+    $('live').classList.toggle('on', n > 0);
+    $('liveText').textContent = n === 0 ? 'Bereit. Noch schaut niemand zu.' : n === 1 ? '1 Person schaut zu.' : n + ' Personen schauen zu.';
+  }
+
+  async function startHost() {
+    note('');
+    if (!TEST && !navigator.mediaDevices?.getDisplayMedia) {
+      return note('Dieser Browser kann keinen Bildschirm teilen. Nimm Chrome, Edge, Safari oder Firefox am Rechner.', true);
+    }
+    try {
+      stream = TEST ? testStream() : await navigator.mediaDevices.getDisplayMedia({
+        video: { frameRate: { ideal: 30, max: 60 } },
+        audio: false
+      });
+    } catch (e) {
+      if (e.name !== 'NotAllowedError') note('Bildschirm konnte nicht geöffnet werden: ' + e.message, true);
+      else note('Abgebrochen. Falls kein Auswahlfenster kam: Systemeinstellungen, Datenschutz, Bildschirmaufnahme, Browser erlauben.');
+      return;
+    }
+    const track = stream.getVideoTracks()[0];
+    track.contentHint = 'detail';
+    track.addEventListener('ended', stopHost);
+    show('host');
+    openHostPeer();
+  }
+
+  function openHostPeer() {
+    const code = makeCode();
+    $('code').textContent = '······';
+    $('liveText').textContent = 'Verbinde …';
+    peer = new Peer(PREFIX + code.toLowerCase());
+    const mine = peer;
+
+    peer.on('open', () => {
+      $('code').innerHTML = code.slice(0, 3) + '<span>-</span>' + code.slice(3);
+      $('code').dataset.code = code;
+      updateLive();
+    });
+    peer.on('disconnected', () => { if (mine === peer && !mine.destroyed) mine.reconnect(); });
+    peer.on('error', e => {
+      if (e.type === 'unavailable-id' && viewers.size === 0) { mine.destroy(); if (mine === peer) openHostPeer(); return; }
+      if (e.type === 'network' || e.type === 'server-error' || e.type === 'socket-error') $('liveText').textContent = 'Keine Verbindung zum Vermittler. Neuer Versuch läuft …';
+      console.warn('peer', e.type, e);
+    });
+    peer.on('connection', conn => {
+      const id = conn.peer;
+      const drop = () => {
+        const v = viewers.get(id); if (!v) return;
+        viewers.delete(id);
+        try { v.call.close(); } catch {}
+        try { v.conn.close(); } catch {}
+        updateLive();
+      };
+      conn.on('open', () => {
+        if (!stream) return conn.close();
+        const call = mine.call(id, stream, { sdpTransform: preferCodecs });
+        viewers.set(id, { conn, call });
+        const pc = call.peerConnection;
+        if (pc) {
+          tune(pc);
+          pc.addEventListener('connectionstatechange', () => { if (['failed', 'closed'].includes(pc.connectionState)) drop(); });
+        }
+        call.on('close', drop); call.on('error', drop);
+        updateLive();
+      });
+      conn.on('close', drop); conn.on('error', drop);
+    });
+  }
+
+  function stopHost() {
+    if (stream) { stream.getTracks().forEach(t => t.stop()); stream = null; }
+    viewers.clear();
+    if (peer) { const p = peer; peer = null; p.destroy(); }
+    show('home');
+  }
+
+  async function copy(btn, text) {
+    const old = btn.textContent;
+    try { await navigator.clipboard.writeText(text); btn.textContent = 'Kopiert'; }
+    catch { btn.textContent = 'Ging nicht'; }
+    setTimeout(() => btn.textContent = old, 1400);
+  }
+
+  /* ---------- Zuschauen ---------- */
+
+  let statsTimer = null, joinTimer = null, lastBytes = 0, lastTs = 0;
+
+  function waitMsg(text, done) {
+    $('wait').hidden = false;
+    $('waitText').textContent = text;
+    $('back').hidden = !done;
+  }
+
+  function join(code) {
+    show('view');
+    $('video').srcObject = null;
+    $('stats').textContent = pretty(code);
+    waitMsg('Verbinde mit ' + pretty(code) + ' …');
+    peer = new Peer();
+    const mine = peer;
+    let got = false;
+
+    const ended = text => {
+      clearTimeout(joinTimer); clearInterval(statsTimer);
+      $('video').srcObject = null;
+      waitMsg(text, true);
+      if (mine === peer) peer = null;
+      mine.destroy();
+    };
+
+    peer.on('open', () => {
+      const conn = mine.connect(PREFIX + code.toLowerCase(), { reliable: true });
+      joinTimer = setTimeout(() => { if (!got) ended('Keine Antwort. Stimmt der Code, und läuft die Übertragung noch?'); }, 20000);
+      conn.on('open', () => { if (!got) waitMsg('Verbunden. Bild kommt …'); });
+      conn.on('close', () => { if (mine === peer) ended('Die Übertragung wurde beendet.'); });
+    });
+    peer.on('call', call => {
+      call.answer();
+      call.on('stream', remote => {
+        got = true; clearTimeout(joinTimer);
+        const v = $('video'); v.srcObject = remote; v.play().catch(() => {});
+        $('wait').hidden = true;
+        const pc = call.peerConnection;
+        // Möglichst wenig Verzögerung beim Abspielen.
+        pc.getReceivers().forEach(r => { try { r.jitterBufferTarget = 0; } catch {} try { r.playoutDelayHint = 0; } catch {} });
+        pc.addEventListener('connectionstatechange', () => {
+          if (pc.connectionState === 'failed' && mine === peer) ended('Verbindung abgerissen.');
+        });
+        startStats(pc);
+        wake();
+      });
+      call.on('close', () => { if (mine === peer) ended('Die Übertragung wurde beendet.'); });
+    });
+    peer.on('disconnected', () => { if (mine === peer && !mine.destroyed) mine.reconnect(); });
+    peer.on('error', e => {
+      if (mine !== peer) return;
+      if (e.type === 'peer-unavailable') ended('Unter diesem Code wird gerade nichts gezeigt.');
+      else if (!got) ended('Verbindung fehlgeschlagen (' + e.type + ').');
+    });
+  }
+
+  function startStats(pc) {
+    clearInterval(statsTimer); lastBytes = 0; lastTs = 0;
+    statsTimer = setInterval(async () => {
+      let rep; try { rep = await pc.getStats(); } catch { return; }
+      rep.forEach(r => {
+        if (r.type !== 'inbound-rtp' || r.kind !== 'video') return;
+        const mbit = lastTs ? ((r.bytesReceived - lastBytes) * 8) / ((r.timestamp - lastTs) / 1000) / 1e6 : 0;
+        lastBytes = r.bytesReceived; lastTs = r.timestamp;
+        const codec = r.codecId && rep.get(r.codecId) ? rep.get(r.codecId).mimeType.replace('video/', '') : '';
+        if (r.frameWidth) $('stats').textContent =
+          r.frameWidth + '×' + r.frameHeight + ' · ' + Math.round(r.framesPerSecond || 0) + ' fps · ' +
+          mbit.toFixed(1).replace('.', ',') + ' Mbit/s' + (codec ? ' · ' + codec : '');
+      });
+    }, 1000);
+  }
+
+  function leave() {
+    clearTimeout(joinTimer); clearInterval(statsTimer);
+    if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
+    $('video').srcObject = null;
+    if (peer) { const p = peer; peer = null; p.destroy(); }
+    $('view').classList.remove('native'); $('native').setAttribute('aria-pressed', 'false');
+    history.replaceState(null, '', location.pathname + (TEST ? '?test' : ''));
+    show('home');
+  }
+
+  let idleTimer = null;
+  function wake() {
+    $('bar').classList.remove('idle');
+    clearTimeout(idleTimer);
+    idleTimer = setTimeout(() => { if (!$('view').hidden && $('wait').hidden) $('bar').classList.add('idle'); }, 2600);
+  }
+
+  /* ---------- Bedienung ---------- */
+
+  $('share').onclick = startHost;
+  $('stop').onclick = stopHost;
+  $('copyCode').onclick = e => copy(e.currentTarget, pretty($('code').dataset.code || ''));
+  $('copyLink').onclick = e => copy(e.currentTarget, location.origin + location.pathname + '?c=' + ($('code').dataset.code || ''));
+
+  $('codeInput').addEventListener('input', e => {
+    const c = clean(e.target.value);
+    e.target.value = c.length > 3 ? pretty(c) : c;
+  });
+  $('joinForm').addEventListener('submit', e => {
+    e.preventDefault();
+    const c = clean($('codeInput').value);
+    if (c.length !== 6) return note('Der Code hat sechs Zeichen.', true);
+    note(''); join(c);
+  });
+
+  $('leave').onclick = leave;
+  $('back').onclick = leave;
+  $('full').onclick = () => document.fullscreenElement ? document.exitFullscreen() : $('view').requestFullscreen?.().catch(() => {});
+  $('native').onclick = e => {
+    const on = !$('view').classList.contains('native');
+    $('view').classList.toggle('native', on);
+    e.currentTarget.setAttribute('aria-pressed', on);
+    // Bei 1:1 entspricht ein Bildpunkt der Quelle genau einem Gerätepixel.
+    const v = $('video');
+    v.style.width = on && v.videoWidth ? (v.videoWidth / devicePixelRatio) + 'px' : '';
+    v.style.height = on && v.videoHeight ? (v.videoHeight / devicePixelRatio) + 'px' : '';
+  };
+  $('video').addEventListener('dblclick', () => $('full').click());
+  ['mousemove', 'touchstart', 'keydown'].forEach(ev => addEventListener(ev, wake, { passive: true }));
+  addEventListener('beforeunload', () => { if (peer) peer.destroy(); });
+
+  const fromLink = clean(params.get('c') || '');
+  if (fromLink.length === 6) join(fromLink);
+})();
+</script>
+</body>
+</html>
