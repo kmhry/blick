@@ -449,7 +449,10 @@
   $('share').onclick = startHost;
   $('stop').onclick = stopHost;
   $('copyCode').onclick = e => copy(e.currentTarget, pretty($('code').dataset.code || ''));
-  $('copyLink').onclick = e => copy(e.currentTarget, location.origin + location.pathname + '?c=' + ($('code').dataset.code || ''));
+  // In der Mac-App (file://) zeigt der Link auf die Web-Version, damit jeder ihn öffnen kann.
+  const WEB = 'https://kmhry.github.io/blick/';
+  const base = location.protocol === 'file:' ? WEB : location.origin + location.pathname;
+  $('copyLink').onclick = e => copy(e.currentTarget, base + '?c=' + ($('code').dataset.code || ''));
 
   $('codeInput').addEventListener('input', e => {
     const c = clean(e.target.value);
