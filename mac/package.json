@@ -1,0 +1,16 @@
+{
+  "name": "blick",
+  "productName": "Blick",
+  "version": "0.1.0",
+  "description": "Bildschirm per Code zeigen",
+  "main": "main.js",
+  "private": true,
+  "scripts": {
+    "start": "node copy-web.js && electron .",
+    "build": "node copy-web.js && electron-packager . Blick --platform=darwin --arch=arm64,x64 --out=dist --overwrite --icon=icon.icns --app-bundle-id=io.github.kmhry.blick --extend-info=extra.plist --ignore='^/dist' --ignore='^/build'"
+  },
+  "devDependencies": {
+    "@electron/packager": "^20.3.1",
+    "electron": "^45.6.1"
+  }
+}
