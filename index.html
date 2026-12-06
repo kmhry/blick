@@ -117,6 +117,7 @@
   }
   .dot { width: 9px; height: 9px; border-radius: 50%; background: var(--dim); flex: none; }
   .live.on .dot { background: var(--accent); box-shadow: 0 0 0 5px rgba(200,245,96,.14); }
+  .sent { font-family: var(--mono); font-size: 13px; margin: 12px 0 0; }
   .stop { margin-top: 12px; width: 100%; color: var(--warn); }
 
   /* Zuschauen */
@@ -177,6 +178,7 @@
       <button class="ghost" id="copyLink">Link kopieren</button>
     </div>
     <div class="live" id="live"><span class="dot"></span><span id="liveText">Verbinde …</span></div>
+    <p class="note sent" id="sent" hidden></p>
     <button class="ghost stop" id="stop">Übertragung beenden</button>
     <p class="note">Wer den Code hat, sieht deinen Bildschirm. Steuern kann niemand.</p>
   </div>
@@ -215,6 +217,7 @@
   /* ---------- Bildqualität ---------- */
 
   // AV1 zuerst (kodiert Text und Flächen am saubersten), dann VP9, dann der Rest.
+  // Dazu Startwerte für die Bitrate, damit das Bild nicht erst sekundenlang matschig ist.
   function preferCodecs(sdp) {
     const lines = sdp.split('\r\n');
     const mi = lines.findIndex(l => l.startsWith('m=video'));
@@ -228,20 +231,47 @@
     const parts = lines[mi].split(' ');
     const pts = parts.slice(3).map((pt, i) => ({ pt, i })).sort((a, b) => rank(a.pt) - rank(b.pt) || a.i - b.i).map(o => o.pt);
     lines[mi] = parts.slice(0, 3).concat(pts).join(' ');
-    return lines.join('\r\n');
+    return bitrateHints(lines, names).join('\r\n');
   }
 
-  // Schärfe geht vor Bildrate: Auflösung nie herunterrechnen, Bitrate weit öffnen.
+  // Chrome und Edge lesen diese Werte (in kbit/s), andere Browser ignorieren sie.
+  // Ohne sie startet Chrome bei rund 0,3 Mbit/s und tastet sich langsam hoch.
+  const START_KBPS = 8000, MIN_KBPS = 1000;
+  function bitrateHints(lines, names) {
+    const isVideo = pt => ['AV1', 'VP9', 'VP8', 'H264', 'H265'].includes(names[pt]);
+    const hint = 'x-google-start-bitrate=' + START_KBPS + ';x-google-min-bitrate=' + MIN_KBPS + ';x-google-max-bitrate=' + MAX_BITRATE / 1000;
+    const hasFmtp = new Set(lines.map(l => (l.match(/^a=fmtp:(\d+) /) || [])[1]).filter(Boolean));
+    const out = [];
+    for (const l of lines) {
+      const f = l.match(/^a=fmtp:(\d+) (.*)$/);
+      if (f && isVideo(f[1]) && !f[2].includes('x-google-')) { out.push(l + ';' + hint); continue; }
+      out.push(l);
+      const r = l.match(/^a=rtpmap:(\d+) /);
+      if (r && isVideo(r[1]) && !hasFmtp.has(r[1])) out.push('a=fmtp:' + r[1] + ' ' + hint);
+    }
+    return out;
+  }
+
+  // Schärfe geht vor Bildrate: Auflösung nie herunterrechnen, Bitrate weit öffnen,
+  // eine einzige volle Bildebene statt mehrerer Zeitebenen.
   function tune(pc) {
     const apply = async () => {
       for (const s of pc.getSenders()) {
         if (!s.track || s.track.kind !== 'video') continue;
-        const p = s.getParameters();
+        let p = s.getParameters();
         if (!p.encodings || !p.encodings.length) continue;
         p.encodings[0].maxBitrate = MAX_BITRATE;
         p.encodings[0].scaleResolutionDownBy = 1;
+        p.encodings[0].priority = 'high';
+        p.encodings[0].networkPriority = 'high';
         p.degradationPreference = 'maintain-resolution';
         try { await s.setParameters(p); } catch (e) { console.warn('setParameters', e); }
+        // Getrennt, weil nicht jeder Browser das kennt und sonst alles oben verworfen würde.
+        p = s.getParameters();
+        if (p.encodings?.[0] && p.encodings[0].scalabilityMode !== 'L1T1') {
+          p.encodings[0].scalabilityMode = 'L1T1';
+          try { await s.setParameters(p); } catch {}
+        }
       }
     };
     apply();
@@ -268,6 +298,26 @@
 
   const viewers = new Map();
 
+  // Zeigt beim Teilenden, was wirklich rausgeht und was gerade bremst.
+  let sentTimer = null, sentBytes = 0, sentTs = 0;
+  const LIMIT = { bandwidth: 'Netz', cpu: 'Rechenleistung', other: 'Sonstiges' };
+  async function updateSent() {
+    const first = [...viewers.values()][0];
+    const pc = first?.call?.peerConnection;
+    if (!pc) { $('sent').hidden = true; sentBytes = sentTs = 0; return; }
+    let rep; try { rep = await pc.getStats(); } catch { return; }
+    rep.forEach(r => {
+      if (r.type !== 'outbound-rtp' || r.kind !== 'video' || !r.frameWidth) return;
+      const mbit = sentTs ? ((r.bytesSent - sentBytes) * 8) / ((r.timestamp - sentTs) / 1000) / 1e6 : 0;
+      sentBytes = r.bytesSent; sentTs = r.timestamp;
+      const codec = r.codecId && rep.get(r.codecId) ? rep.get(r.codecId).mimeType.replace('video/', '') : '';
+      const lim = LIMIT[r.qualityLimitationReason];
+      $('sent').textContent = 'Sende ' + r.frameWidth + '×' + r.frameHeight + ' · ' + Math.round(r.framesPerSecond || 0) + ' fps · ' +
+        mbit.toFixed(1).replace('.', ',') + ' Mbit/s' + (codec ? ' · ' + codec : '') + (lim ? ' · gebremst durch ' + lim : '');
+      $('sent').hidden = false;
+    });
+  }
+
   function updateLive() {
     const n = viewers.size;
     $('live').classList.toggle('on', n > 0);
@@ -293,6 +343,7 @@
     track.contentHint = 'detail';
     track.addEventListener('ended', stopHost);
     show('host');
+    clearInterval(sentTimer); sentTimer = setInterval(updateSent, 1000);
     openHostPeer();
   }
 
@@ -342,6 +393,7 @@
   function stopHost() {
     if (stream) { stream.getTracks().forEach(t => t.stop()); stream = null; }
     viewers.clear();
+    clearInterval(sentTimer); $('sent').hidden = true;
     if (peer) { const p = peer; peer = null; p.destroy(); }
     show('home');
   }
@@ -387,7 +439,7 @@
       conn.on('close', () => { if (mine === peer) ended('Die Übertragung wurde beendet.'); });
     });
     peer.on('call', call => {
-      call.answer();
+      call.answer(undefined, { sdpTransform: preferCodecs });
       call.on('stream', remote => {
         got = true; clearTimeout(joinTimer);
         const v = $('video'); v.srcObject = remote; v.play().catch(() => {});
